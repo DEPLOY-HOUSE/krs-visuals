@@ -1,7 +1,20 @@
 # KRS Visuals – agent guide
 
 Client-side visual effects mod (Fabric) for Minecraft **1.21.11**, Yarn `1.21.11+build.6`, Fabric API `0.141.1+1.21.11`, Java 21 target.
-Purely cosmetic: no combat, movement or automation modules. Public, open source: https://github.com/krusejdzik/krs-visuals
+Purely cosmetic: no combat, movement or automation modules. Public, open source: https://github.com/DEPLOY-HOUSE/krs-visuals
+
+## Jak pracujemy (dla wszystkich modeli AI)
+Ten plik i skille obowiązują tak samo każdy model i każde narzędzie, na każdym komputerze.
+
+1. **Najpierw plan, potem kod.** Każda nietrywialna zmiana zaczyna się od skilla `planowanie`: cel, granice, wpływ, ryzyka, akceptacja. Dopiero potem gałąź i pliki.
+2. **Skille są w `.agents/skills/<nazwa>/SKILL.md`** (jedno źródło; `.claude/skills` to symlink). Jeśli Twoje narzędzie ich nie wczytuje samo, otwórz właściwy plik:
+   - `planowanie`: przed kodem i przed decyzją o produkcie,
+   - `praca-zespolowa`: dwie osoby, dwa komputery, gałęzie i synchronizacja,
+   - `nowy-efekt`: dodanie efektu krok po kroku,
+   - `wersje`: lista zmian, commit, pull request do `nightly`,
+   - `wydanie`: promocja do `stable` i tag, tylko na prośbę autora.
+3. **Dwa repozytoria, trzy kanały**: `feat/*`, `fix/*`, `exp/*` → `nightly` (oba w prywatnym `DEPLOY-HOUSE/krs-visuals-dev`) → `stable`, czyli `main` w publicznym `DEPLOY-HOUSE/krs-visuals`. Drzewo kodu i workflowów jest jedno, bez różnic między repozytoriami.
+4. **Decyzje** są w `docs/decyzje/`. Przeczytaj je przed planem; nowe ważne decyzje dopisuj tam.
 
 ## Layout (`src/main/java/pl/krs/visuals/`)
 - `KrsVisuals.java` – entrypoint. `effect/Effects.java` – registrar, one line per effect.
@@ -45,13 +58,15 @@ Purely cosmetic: no combat, movement or automation modules. Public, open source:
 - `util/Fonts.java` – Poppins font for all UI text (`Fonts.medium/semibold`), drawn as `Text`.
 
 ## Git and releases
-- Branches: `develop` (work, nightly builds), `main` (releases only), `feature/*`, `fix/*`, `release/*`, `hotfix/*`. Never commit straight to `main`. Conventional Commits.
+- Daily work: private `DEPLOY-HOUSE/krs-visuals-dev`, default branch `nightly`; short `feat/*`, `fix/*`, `exp/*` branches from a fresh `origin/nightly`, back through a pull request with a green "CI gotowe". Every merge to `nightly` builds the rolling pre-release `nightly`.
+- Releases: public `DEPLOY-HOUSE/krs-visuals`, default branch `main` (channel `stable`); `release/*` from `nightly`, `hotfix/*` from `main`, joined with a merge commit so both repositories share one history.
+- Never push straight to `main` or `nightly`, never `--force`. Conventional Commits. In `-dev` a branch and a tag are both named `nightly`: write `origin/nightly` and do not fetch tags from there.
 - Every visible change gets a line in `CHANGELOG.md` under "Nieopublikowane", in Polish, for players.
-- The version is only in `gradle.properties` (`mod_version`), raised by `scripts/wersja.py podnies X.Y.Z`. A tag `vX.Y.Z` on `main` makes the release. Publish a release only when the author asks for it.
-- Skills in `.claude/skills/`: `wersje` (branches, commits, pull requests), `wydanie` (a release step by step), `nowy-efekt` (adding an effect). People read `docs/wydawanie.md`, `docs/api.md`, `CONTRIBUTING.md`.
+- The version is only in `gradle.properties` (`mod_version`), raised by `scripts/wersja.py podnies X.Y.Z`. A tag `vX.Y.Z` on `main` of the public repository makes the release. Publish a release only when the author asks for it.
+- People read `docs/wydawanie.md`, `docs/decyzje/`, `docs/api.md`, `CONTRIBUTING.md`. `README.md`, `CONTRIBUTING.md`, `SECURITY.md` and `docs/api.md` still carry branch names and links of the original repository; for branches and releases this file and the skills win.
 - Workflows: actions pinned to a full commit SHA with the version in a comment, `permissions` as small as possible, values from outside only through `env`.
 - `src/test` checks the promises made to players (`PromisesTest`): hosts, no packets, one helper process. Update `SECURITY.md` first when one has to change; never weaken the test to get a green build.
-- Everything committed is public: no personal paths, e-mails, keys, real lyrics, other people's pictures or logos. Notes for one computer go to `CLAUDE.local.md` (ignored by git).
+- Everything committed is public, also in `-dev`, because its history goes out with the next release: no personal paths, e-mails, keys, real lyrics, other people's pictures or logos. Notes for one computer go to `CLAUDE.local.md` (ignored by git).
 
 ## Rules
 - Cosmetic only: never show information the vanilla client hides (no through-wall rendering, enemy health, invisible players, trajectories), never send packets or change input. Two exceptions the user asked for: `effect/Fullbright.java` (gamma beyond the slider) and `effect/Zoom.java` (wheel and slower turning while the zoom key is held, `mixin/ZoomMouseMixin`). Do not add more without being asked.
