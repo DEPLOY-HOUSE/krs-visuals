@@ -78,15 +78,6 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -o pipefail
-          {
-            echo '> [!WARNING]'
-            echo '> To automatyczna wersja testowa. Może mieć błędy. Do zwykłej gry pobierz [ostatnie wydanie](https://github.com/DEPLOY-HOUSE/krs-visuals/releases).'
-            echo
-            echo "Zbudowano z commita $GITHUB_SHA. \`krs-visuals-$VERSION.jar\` i \`krs-visuals-nightly.jar\` to ten sam plik, wystarczy jeden. Paczka ze starszym numerem to poprzednia wersja, na wypadek kłopotów z nową."
-            echo
-            python3 scripts/wersja.py notatki nieopublikowane
-          } > notes.md
-
           # starszy albo ponowiony przebieg nie może cofnąć stałego linku; checkout nie zostawia hasła, więc git pyta gh
           head=$(git -c credential.helper= -c credential.helper='!gh auth git-credential' ls-remote origin refs/heads/nightly | cut -f1)
           if [ -z "$head" ]; then
@@ -99,6 +90,30 @@ jobs:
             exit 0
           fi
 
+          # poprzednią paczkę bierzemy z opisu wydania, zanim cokolwiek się zmieni: opis powstaje dopiero po wysłaniu
+          # wszystkich plików, więc nie ma w nim resztek po nieudanych przebiegach
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          exists=false
+          previous=
+          if grep -qxF "$TAG" <<< "$releases"; then
+            exists=true
+            previous=$(gh release view "$TAG" --json assets,body,isDraft | python3 scripts/wersja.py poprzednia "krs-visuals-$VERSION.jar")
+          fi
+          echo "previous=$previous" | tee -a "$GITHUB_OUTPUT"
+
+          {
+            echo '> [!WARNING]'
+            echo '> To automatyczna wersja testowa. Może mieć błędy. Do zwykłej gry pobierz [ostatnie wydanie](https://github.com/DEPLOY-HOUSE/krs-visuals/releases).'
+            echo
+            echo "Zbudowano z commita $GITHUB_SHA. \`krs-visuals-$VERSION.jar\` i \`krs-visuals-nightly.jar\` to ten sam plik, wystarczy jeden."
+            if [ -n "$previous" ]; then
+              echo
+              echo "Poprzednia wersja, na wypadek kłopotów z nową: \`$previous\`."
+            fi
+            echo
+            python3 scripts/wersja.py notatki nieopublikowane
+          } > notes.md
+
           # --clobber usuwa stary plik tuż przed wysłaniem nowego, więc po błędzie od razu próbujemy ponownie
           upload() {
             local try
@@ -110,8 +125,7 @@ jobs:
             return 1
           }
 
-          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
-          if grep -qxF "$TAG" <<< "$releases"; then
+          if [ "$exists" = true ]; then
             # najpierw paczka z numerem: gdy wysyłanie nie działa, stały link zostaje nietknięty
             upload "dist/krs-visuals-$VERSION.jar"
             upload dist/krs-visuals-nightly.jar
@@ -134,10 +148,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: nightly-latest
           CURRENT: krs-visuals-${{ needs.plan.outputs.version }}.jar
+          PREVIOUS: ${{ steps.publikacja.outputs.previous }}
         run: |
-          set -o pipefail
-          # zostaje bieżąca i jedna poprzednia; nieudane sprzątanie nie psuje gotowej publikacji
-          if ! old=$(gh release view "$TAG" --json assets --jq '.assets | map(select((.name | test("^krs-visuals-[0-9].*[.]jar$")) and .name != env.CURRENT)) | sort_by(.createdAt) | reverse | .[1:][].name'); then
+          # zostaje bieżąca i poprzednio opublikowana, także gdy po nieudanych przebiegach leżą tu nowsze pliki;
+          # nieudane sprzątanie nie psuje gotowej publikacji
+          if ! old=$(gh release view "$TAG" --json assets --jq '.assets[].name | select(test("^krs-visuals-[0-9].*[.]jar$") and . != env.CURRENT and . != env.PREVIOUS)'); then
             echo '::warning::Nie udało się odczytać listy starych paczek'
             exit 0
           fi

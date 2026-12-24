@@ -65,9 +65,27 @@ class Wersja(unittest.TestCase):
         self.assertFalse(wersja.newest('1.9.0', tags))
         self.assertFalse(wersja.newest('1.2.9', tags))
         self.assertTrue(wersja.newest('1.0.0', ['v1.0.0']))
-        for incomplete in ([], ['v1.0.0']):
-            with self.assertRaises(wersja.Wrong):
-                wersja.newest('1.10.0', incomplete)
+        # wydawanej wersji nie ma jeszcze na liście, a przed pierwszym wydaniem lista jest pusta
+        self.assertTrue(wersja.newest('1.0.0', []))
+        self.assertTrue(wersja.newest('1.11.0', tags))
+        self.assertFalse(wersja.newest('1.9.1', tags))
+
+    def test_poprzednia_paczka_nightly(self):
+        a, b, c = (f'krs-visuals-1.0.1-nightly.2026010{n}+{n}{n}{n}abcd.jar' for n in (1, 2, 3))
+
+        def look(body, *names, current=c, draft=False):
+            assets = [{'name': n, 'state': 'uploaded'} for n in (*names, 'krs-visuals-nightly.jar', 'SHA256SUMS.txt')]
+            return wersja.previous({'isDraft': draft, 'body': body, 'assets': assets}, current)
+
+        self.assertEqual(look(f'`{a}` i `krs-visuals-nightly.jar`', a), a)
+        # b została po nieudanym przebiegu: jest nowsza, ale opis wydania jej nie zna
+        self.assertEqual(look(f'`{a}`', a, b), a)
+        # ponowiony przebieg: opis wymienia już bieżącą paczkę, a za nią poprzednią
+        self.assertEqual(look(f'`{c}`, poprzednia `{a}`', a, b, c), a)
+        self.assertEqual(look(f'`{b}`, poprzednia `{a}`', a), a)
+        self.assertEqual(look(f'`{a}`', b), '')
+        self.assertEqual(look(f'`{a}`', a, draft=True), '')
+        self.assertEqual(look('', a), '')
 
     def test_stopka_wskazuje_repozytorium_wydan(self):
         self.assertIn('--repo DEPLOY-HOUSE/krs-visuals\n', wersja.footer('1.0.0', self.P))

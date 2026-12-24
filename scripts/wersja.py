@@ -5,7 +5,8 @@ wersja.py podnies 1.2.3          ustawia wersję i zamienia dział "Nieopublikow
 wersja.py sprawdz [v1.2.3]       czy wersja, lista zmian i tag się zgadzają
 wersja.py notatki 1.2.3          opis zmian jednego wydania ("nieopublikowane" = to, co czeka); --stopka dodaje instrukcję
 wersja.py nightly 20261224 <sha> numer wersji testowej
-wersja.py najnowsza 1.2.3        true, gdy żaden tag vX.Y.Z z wejścia (po jednym w wierszu) nie jest wyższy; inaczej false
+wersja.py najnowsza 1.2.3        true, gdy żadne wydanie vX.Y.Z z wejścia (tagi, po jednym w wierszu) nie jest wyższe; inaczej false
+wersja.py poprzednia <plik.jar>  ostatnio opublikowana paczka nightly inna niż podana; na wejściu JSON z gh release view
 wersja.py api releases.json DIR  pliki JSON dla strony z odpowiedzi API GitHuba
 """
 import datetime
@@ -18,6 +19,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = 'https://github.com/DEPLOY-HOUSE/krs-visuals'
 NUMBER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
+NIGHTLY_JAR = re.compile(r'krs-visuals-\d+\.\d+\.\d+-nightly\.\d+\+[0-9a-f]+\.jar')
 WAITING = 'Nieopublikowane'
 
 
@@ -80,11 +82,20 @@ def nightly(version, released, day, sha):
 
 
 def newest(version, tags):
-    """Whether no stable tag is higher. The tag of this version has to be on the list: without it the list is not to be trusted."""
-    stable = [parts(t[1:]) for t in tags if t.startswith('v') and NUMBER.fullmatch(t[1:])]
-    if parts(version) not in stable:
-        raise Wrong(f'Na liście tagów nie ma v{version}')
-    return parts(version) == max(stable)
+    """Whether no published stable release is higher. Before the first release the list is empty."""
+    return all(parts(version) >= parts(t[1:]) for t in tags if t.startswith('v') and NUMBER.fullmatch(t[1:]))
+
+
+def previous(release, current):
+    """The nightly package published before this one, or nothing.
+
+    The description changes only after all files are in place, so a package left by a failed run is never named there.
+    It names the package of its run first and the one before it second: that second name is for a repeated run.
+    """
+    if release['isDraft']:
+        return ''
+    ready = {a['name'] for a in release['assets'] if a.get('state', 'uploaded') == 'uploaded'}
+    return next((n for n in NIGHTLY_JAR.findall(release['body'] or '') if n != current and n in ready), '')
 
 
 def footer(version, p):
@@ -169,6 +180,8 @@ def main(args):
         print(nightly(version, released, *rest))
     elif what == 'najnowsza' and len(rest) == 1:
         print('true' if newest(rest[0], sys.stdin.read().split()) else 'false')
+    elif what == 'poprzednia' and len(rest) == 1:
+        print(previous(json.load(sys.stdin), rest[0]))
     elif what == 'api' and len(rest) == 2:
         files = api(json.loads(pathlib.Path(rest[0]).read_text(encoding='utf8')), properties())
         out = pathlib.Path(rest[1]) / 'api'

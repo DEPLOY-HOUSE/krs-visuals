@@ -11,8 +11,10 @@ on:
 permissions:
   contents: read
 
+# Wydania idą po kolei. Uruchomienie na gałęzi i tak odmówi, więc ma osobną grupę: w kolejce czeka tylko jeden
+# przebieg i pomyłka wyrzuciłaby z niej prawdziwe wydanie.
 concurrency:
-  group: release-stable
+  group: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-stable' || format('release-invalid-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -95,11 +97,13 @@ jobs:
       - name: Pliki i sumy kontrolne
         id: pliki
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.kontrola.outputs.version }}
         run: |
           set -o pipefail
           # poprawka starszej wersji nie może cofnąć stałego linku, więc nie jest „latest” i nie ma pliku bez numeru
-          latest=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/||' | python3 scripts/wersja.py najnowsza "$VERSION")
+          # liczą się opublikowane wydania, nie tagi: tag po nieudanej budowie zostaje, a wydania z niego nie ma
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' | python3 scripts/wersja.py najnowsza "$VERSION")
           echo "latest=$latest" | tee -a "$GITHUB_OUTPUT"
           mkdir dist
           cp "jar/krs-visuals-$VERSION.jar" dist/
@@ -163,7 +167,9 @@ jobs:
           python3 scripts/wersja.py notatki "$VERSION" > opis.md
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
           file="krs-visuals-$VERSION.jar"
-          link="$page/download/$TAG/$file"
-          if [ "$LATEST" = true ]; then file=krs-visuals.jar; link="$page/latest/download/$file"; fi
-          python3 scripts/discord.py --tytul "KRS Visuals $VERSION" --opis opis.md --strona "$page/tag/$TAG" \
-            --link "Pobierz $file=$link"
+          # wiadomość zostaje na kanale na zawsze, więc główny link prowadzi do tej wersji, a nie do najnowszej
+          links=(--link "Pobierz $file=$page/download/$TAG/$file")
+          if [ "$LATEST" = true ]; then
+            links+=(--link "Stały link, zawsze najnowsza wersja=$page/latest/download/krs-visuals.jar")
+          fi
+          python3 scripts/discord.py --tytul "KRS Visuals $VERSION" --opis opis.md --strona "$page/tag/$TAG" "${links[@]}"

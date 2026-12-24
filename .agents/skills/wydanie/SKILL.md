@@ -20,7 +20,7 @@ Wydanie jest publiczne i traktujemy je jak nieodwracalne: tagu `v*` nie przesuwa
    - `gh attestation verify krs-visuals-X.Y.Z.jar --repo DEPLOY-HOUSE/krs-visuals`,
    - stały link `https://github.com/DEPLOY-HOUSE/krs-visuals/releases/latest/download/krs-visuals.jar` oddaje ten sam plik (ta sama suma). Przy poprawce starszej wersji ma zostać na wyższej,
    - gra startuje z pobranym plikiem.
-8. **Discord**: gdy w środowisku `discord-release` jest sekret `DISCORD_RELEASE_WEBHOOK`, wiadomość wysyła się sama; sprawdź, czy przyszła. Gdy go nie ma, podaj autorowi gotowy tekst ze stałym linkiem. Nie wypisuj adresu webhooka: to hasło.
+8. **Discord**: gdy w środowisku `discord-release` jest sekret `DISCORD_RELEASE_WEBHOOK`, wiadomość wysyła się sama; sprawdź, czy przyszła. Gdy go nie ma, podaj autorowi gotowy tekst z linkiem do pliku z numerem, a stały link osobno, tylko gdy to najnowsza wersja. Nie wypisuj adresu webhooka: to hasło.
 9. **Przenieś `main` do `nightly`** pull requestem w `-dev`, łączonym zwykłym merge.
 10. Podaj autorowi link do wydania i to, co sprawdziłeś.
 
