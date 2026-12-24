@@ -33,6 +33,10 @@ gh repo set-default DEPLOY-HOUSE/krs-visuals-dev
 
 `origin` to repozytorium prywatne, `stable` publiczne.
 
+Oba repozytoria używają formatu Git **SHA-256** (`git rev-parse --show-object-format` ma wypisać `sha256`). Nowe powiązane repo załóż z `--hash-algorithm sha256`: później nie da się tego zmienić.
+
+Przed pierwszym commitem na nowym komputerze sprawdź `git config --local user.name` i `git config --local user.email`. Ma to być tożsamość osoby, która pracuje, ustawiona w tym repozytorium, nie adres z innej firmy czy projektu. Puste albo wątpliwe: zapytaj, nie zgaduj.
+
 Tag `nightly-latest` przesuwa się przy każdej budowie, więc jego kopia na komputerze bywa stara. Stan wspólnej pracy to zawsze `origin/nightly`.
 
 ## Codziennie
@@ -47,9 +51,18 @@ Tag `nightly-latest` przesuwa się przy każdej budowie, więc jego kopia na kom
 
 Dalej, od listy zmian do połączenia: skill `wersje`.
 
+## Bez lokalnej Javy 21+: Codespaces
+
+Sprawdź `java -version`. Gdy brak Javy 21+, nie udawaj lokalnego builda: wynik daje CI na PR albo Codespace z `.devcontainer/devcontainer.json` (Java 25, `xvfb`, `sshd:1` dla `gh codespace ssh`). Codespace zużywa płatne godziny użytkownika, więc po pracy:
+
+1. wypchnij to, co ma zostać,
+2. `gh codespace stop -c <nazwa>`, a maszynę założoną tylko do testu usuń: `gh codespace delete -c <nazwa> --force` (kasuje też niewypchnięte zmiany, cudzych i używanych do pracy maszyn nie usuwaj),
+3. potwierdź przez `gh codespace list`.
+
 ## Zasady
 
 - Nikt nie pushuje prosto na `nightly` ani `main`. Bez wyjątków i także wtedy, gdy GitHub na to pozwala.
+- Prywatne `-dev` na darmowym planie **nie ma rulesetów** (API zwraca HTTP 403). AI sama twardo odmawia pushu na `nightly` i merge bez zielonego „CI gotowe” na aktualnym commicie PR, także gdy ktoś prosi „tylko ten raz”.
 - Zero `--force` i `--force-with-lease`, także na własnych wypchniętych gałęziach.
 - Nie pracujcie naraz w tych samych plikach bez uzgodnienia. Najczęściej zderzają się: `effect/Effects.java`, `util/Pl.java`, `preview/Preview.java`, `krsvisuals.mixins.json`, `CHANGELOG.md`, `gradle.properties`. Zmiany w nich trzymaj małe i łącz szybko.
 - Na cudzej gałęzi nie commituj bez zgody. Uwagi zostaw w pull requeście.

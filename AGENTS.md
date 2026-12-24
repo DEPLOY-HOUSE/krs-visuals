@@ -16,6 +16,15 @@ Ten plik i skille obowiązują tak samo każdy model i każde narzędzie, na ka�
 3. **Dwa repozytoria, trzy kanały**: `feat/*`, `fix/*`, `exp/*` → `nightly` (oba w prywatnym `DEPLOY-HOUSE/krs-visuals-dev`) → `stable`, czyli `main` w publicznym `DEPLOY-HOUSE/krs-visuals`. Drzewo kodu i workflowów jest jedno, bez różnic między repozytoriami.
 4. **Decyzje** są w `docs/decyzje/`. Przeczytaj je przed planem; nowe ważne decyzje dopisuj tam.
 
+### Strażnik AI: pilnuj sam, w każdej sesji, bez przypominania
+1. **Na starcie:** `git remote -v`, `git branch --show-current`, `gh pr list -R DEPLOY-HOUSE/krs-visuals-dev`. `origin` ma być `-dev`, `stable` publicznym (inaczej ustaw według `praca-zespolowa`). Codzienna praca i PR-y idą **wyłącznie** do prywatnego `-dev`, na gałęzi `feat/*`, `fix/*`, `exp/*` od `origin/nightly`. Ktoś otworzył do codziennej pracy publiczne `krs-visuals`: ostrzeż i nie pracuj na `main`.
+2. **Plan przed kodem:** przy każdej nietrywialnej zmianie `planowanie` i `docs/decyzje/`. Otwartej decyzji `002-mod-vs-wersja-minecraft.md` nie przesądzaj kodem bez decyzji autora.
+3. **W `-dev` hamulcem jesteś Ty:** prywatne repo na darmowym planie nie ma rulesetów (API: HTTP 403), GitHub niczego nie zablokuje. Zero bezpośrednich pushy na `nightly` i `main`, zero `--force` i `--force-with-lease`, zawsze PR i zielone „CI gotowe” przed merge.
+4. **W publicznym `krs-visuals`** działają rulesety `Protect main (stable)` (PR i „CI gotowe”, bez wyjątków także dla adminów) i `Protect release tags v*` (tylko admini). Nie omijaj ich, nie wyłączaj i nie przesuwaj opublikowanych tagów `v*`.
+5. **Git SHA-256 i czysta historia:** oba repo używają formatu `sha256`, każde nowe powiązane też musi (`gh repo create --hash-algorithm sha256`). Historia `-dev` stanie się publiczna: zero sekretów, tokenów, adresów webhooków, prywatnych i firmowych e-maili w plikach, ścieżek z dysku i cudzych grafik. Commituj swoim lokalnie ustawionym `user.email`, nie cudzym.
+6. **Java i Codespaces:** kod ma cel Java 21, CI i `.devcontainer/devcontainer.json` używają **Temurin Java 25** (CI na `ubuntu-24.04` z `xvfb`, devcontainer na `ubuntu24.04` z Pythonem 3, `xvfb` i `sshd:1`). Bez lokalnej Javy 21+ nie udawaj builda: sprawdź w CI na PR albo w Codespace. Codespace użyty do testu zawsze na koniec zatrzymaj lub usuń i potwierdź `gh codespace list` (szczegóły: `praca-zespolowa`).
+7. **Paczki i Discord:** testerzy biorą `krs-visuals-nightly.jar` z `nightly-latest` w `-dev`, gracze `vX.Y.Z` i stały link `releases/latest/download/krs-visuals.jar` z publicznego repo. `DISCORD_RELEASE_WEBHOOK` tylko w środowisku `discord-release` publicznego repo. Na planie Free nie ustawiaj `DISCORD_NIGHTLY_WEBHOOK` w `-dev`.
+
 ## Layout (`src/main/java/pl/krs/visuals/`)
 - `KrsVisuals.java` – entrypoint. `effect/Effects.java` – registrar, one line per effect.
 - `module/Module.java` – base class of every effect: `onEnable`, `onDisable`, `onTick`, `onWorldRender(Render3D.Ctx)`, `onHudRender`. Create settings in field initialisers with `add(new BoolSetting/NumberSetting/ModeSetting/ColorSetting(...))`.
