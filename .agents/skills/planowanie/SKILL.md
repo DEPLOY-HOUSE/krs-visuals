@@ -11,6 +11,8 @@ Bez planu wolno zrobić tylko drobiazg o oczywistym, lokalnym skutku: literówk�
 
 ## Krok 1. Ustal, o co chodzi
 
+Najpierw stan pracy: `git remote -v` (`origin` to `DEPLOY-HOUSE/krs-visuals-dev`), `git branch --show-current`, `git status` i otwarte PR-y drugiej osoby (`gh pr list -R DEPLOY-HOUSE/krs-visuals-dev`).
+
 - **Cel**: co gracz zobaczy albo co się poprawi. Jedno, dwa zdania.
 - **Rodzaj zmiany**:
   - kod moda (`src/`): idź dalej,
@@ -21,6 +23,8 @@ Bez planu wolno zrobić tylko drobiazg o oczywistym, lokalnym skutku: literówk�
   - wersja Minecrafta, Yarn i Fabric API (`gradle.properties`); sygnatury przez `bash scripts/mcapi.sh`,
   - klucze konfiguracji: nazwy efektów i ustawień muszą zostać te same,
   - obietnice dla graczy: nowy adres, pakiety, proces, dostęp do plików. To `SECURITY.md` i test `PromisesTest`; najpierw zmiana obietnicy za zgodą autora, nigdy osłabienie testu.
+- **Środowisko**: czy budowa lub test wymaga Javy (CI: Temurin 25) albo Codespace (`praca-zespolowa`).
+- **Pliki z obietnicami i decyzjami**: czy zmiana wpływa na `SECURITY.md`, `src/main/resources/fabric.mod.json` albo `docs/decyzje/`. Jeśli tak, napisz to w planie.
 - **Istniejące decyzje**: przejrzyj `docs/decyzje/`.
 - **Praca drugiej osoby**: czy ktoś nie rusza tych samych plików (`praca-zespolowa`).
 
