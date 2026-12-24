@@ -7,6 +7,9 @@
       "jdkDistro": "tem",
       "installGradle": false,
       "installMaven": false
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
     }
   },
   "hostRequirements": {
