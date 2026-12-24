@@ -1,0 +1,32 @@
+{
+  "name": "KRS Visuals",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "25",
+      "jdkDistro": "tem",
+      "installGradle": false,
+      "installMaven": false
+    }
+  },
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+  "onCreateCommand": "sudo apt-get update -q && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 python3",
+  "postCreateCommand": "chmod +x gradlew && ./gradlew --version",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack",
+        "vscjava.vscode-gradle",
+        "ms-python.python",
+        "ms-vsliveshare.vsliveshare"
+      ],
+      "settings": {
+        "java.import.gradle.wrapper.enabled": true
+      }
+    }
+  }
+}
