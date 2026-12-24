@@ -1,8 +1,9 @@
 name: CI
 
+# Merge do nightly buduje i sprawdza nightly.yml, więc tutaj go nie ma: bez podwójnej budowy.
 on:
   push:
-    branches: [main, nightly]
+    branches: [main]
   pull_request:
     branches: [main, nightly]
   workflow_dispatch:

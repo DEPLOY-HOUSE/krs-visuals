@@ -5,6 +5,7 @@ wersja.py podnies 1.2.3          ustawia wersję i zamienia dział "Nieopublikow
 wersja.py sprawdz [v1.2.3]       czy wersja, lista zmian i tag się zgadzają
 wersja.py notatki 1.2.3          opis zmian jednego wydania ("nieopublikowane" = to, co czeka); --stopka dodaje instrukcję
 wersja.py nightly 20261224 <sha> numer wersji testowej
+wersja.py najnowsza 1.2.3        true, gdy żaden tag vX.Y.Z z wejścia (po jednym w wierszu) nie jest wyższy; inaczej false
 wersja.py api releases.json DIR  pliki JSON dla strony z odpowiedzi API GitHuba
 """
 import datetime
@@ -15,7 +16,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO = 'https://github.com/krusejdzik/krs-visuals'
+REPO = 'https://github.com/DEPLOY-HOUSE/krs-visuals'
 NUMBER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)')
 WAITING = 'Nieopublikowane'
 
@@ -56,7 +57,7 @@ def raised(properties_text, changelog, version, day):
     changelog = changelog.replace(f'## [{WAITING}]\n', f'## [{WAITING}]\n\n## [{version}] - {day}\n', 1)
     first = f'{REPO}/releases/tag/v{version}'
     link = f'{REPO}/compare/v{now}...v{version}' if released else first
-    changelog = re.sub(rf'^\[{WAITING}\]: .*$', lambda _: f'[{WAITING}]: {REPO}/compare/v{version}...develop\n[{version}]: {link}', changelog, flags=re.M)
+    changelog = re.sub(rf'^\[{WAITING}\]: .*$', lambda _: f'[{WAITING}]: {REPO}/compare/v{version}...main\n[{version}]: {link}', changelog, flags=re.M)
     return properties_text, changelog
 
 
@@ -78,6 +79,14 @@ def nightly(version, released, day, sha):
     return f'{a}.{b}.{c}-nightly.{day}+{sha[:7]}'
 
 
+def newest(version, tags):
+    """Whether no stable tag is higher. The tag of this version has to be on the list: without it the list is not to be trusted."""
+    stable = [parts(t[1:]) for t in tags if t.startswith('v') and NUMBER.fullmatch(t[1:])]
+    if parts(version) not in stable:
+        raise Wrong(f'Na liście tagów nie ma v{version}')
+    return parts(version) == max(stable)
+
+
 def footer(version, p):
     return f'''
 ---
@@ -87,15 +96,17 @@ def footer(version, p):
 **Sprawdzenie pliku:** suma SHA-256 jest w `SHA256SUMS.txt`. Że plik powstał z tego kodu na serwerach GitHuba, potwierdzi:
 
 ```
-gh attestation verify krs-visuals-{version}.jar --repo krusejdzik/krs-visuals
+gh attestation verify krs-visuals-{version}.jar --repo DEPLOY-HOUSE/krs-visuals
 ```'''
 
 
 def entry(release):
     """What the website needs to know about one release."""
-    jar = next((a for a in release['assets'] if a['name'].endswith('.jar') and not a['name'].endswith('-sources.jar')), None)
-    if not jar:
+    jars = [a for a in release['assets'] if a['name'].endswith('.jar') and not a['name'].endswith('-sources.jar')]
+    if not jars:
         return None
+    # w wydaniu leży też kopia pod stałą nazwą, a w nightly także poprzednia paczka: liczy się najnowsza z numerem
+    jar = max(jars, key=lambda a: (bool(re.match(r'krs-visuals-\d', a['name'])), a.get('created_at') or ''))
     digest = jar.get('digest') or ''
     name = re.fullmatch(r'krs-visuals-(.+)\.jar', jar['name'])
     return {
@@ -117,7 +128,7 @@ def api(releases, p):
     shown = [r for page in pages for r in page if not r['draft']]
     stable = [e for r in shown if not r['prerelease'] and NUMBER.fullmatch(r['tag_name'].removeprefix('v')) and (e := entry(r))]
     stable.sort(key=lambda e: parts(e['version']), reverse=True)
-    test = next((e for r in shown if r['tag_name'] == 'nightly' and (e := entry(r))), None)
+    test = next((e for r in shown if r['tag_name'] == 'nightly-latest' and (e := entry(r))), None)
     needs = {'minecraft': p['minecraft_version'], 'loader': 'fabric', 'loaderVersion': p['loader_version'], 'java': 21}
     return {
         'latest.json': {'schema': 1, 'released': bool(stable), 'requires': needs, 'release': stable[0] if stable else None},
@@ -156,6 +167,8 @@ def main(args):
         version = properties()['mod_version']
         released = re.search(rf'^## \[{re.escape(version)}\]', log.read_text(encoding='utf8'), re.M)
         print(nightly(version, released, *rest))
+    elif what == 'najnowsza' and len(rest) == 1:
+        print('true' if newest(rest[0], sys.stdin.read().split()) else 'false')
     elif what == 'api' and len(rest) == 2:
         files = api(json.loads(pathlib.Path(rest[0]).read_text(encoding='utf8')), properties())
         out = pathlib.Path(rest[1]) / 'api'

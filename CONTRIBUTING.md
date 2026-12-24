@@ -1,6 +1,6 @@
 # Jak pomóc
 
-Błędy i pomysły zgłaszaj w [Issues](https://github.com/krusejdzik/krs-visuals/issues). Luki w bezpieczeństwie tylko [prywatnie](SECURITY.md).
+Błędy i pomysły zgłaszaj w [Issues](https://github.com/DEPLOY-HOUSE/krs-visuals/issues). Luki w bezpieczeństwie tylko [prywatnie](SECURITY.md).
 
 ## Zasady moda
 
@@ -14,17 +14,17 @@ Błędy i pomysły zgłaszaj w [Issues](https://github.com/krusejdzik/krs-visual
 Potrzebujesz JDK 21 lub nowszego (CI używa 25). Gradle pobierze się sam.
 
 ```sh
-git clone https://github.com/krusejdzik/krs-visuals.git
-cd krs-visuals && git switch develop
+git clone https://github.com/DEPLOY-HOUSE/krs-visuals.git
+cd krs-visuals
 ./gradlew build                                   # mod i testy
 ./gradlew runClient                               # gra z modem
 python scripts/wersja.py sprawdz                  # numer i lista zmian, przed wydaniem
 JAVA_TOOL_OPTIONS=-Dkrs.audit=true ./gradlew runClient   # sprawdza podpięcia do gry i kończy
 ```
 
-1. Zrób gałąź od `develop`: `feature/nazwa` albo `fix/nazwa`.
+1. Zrób gałąź od `main`: `feat/nazwa` albo `fix/nazwa`.
 2. Dopisz zmianę w `CHANGELOG.md` w dziale „Nieopublikowane”.
-3. Otwórz pull request do `develop`. Musi przejść „CI gotowe”.
+3. Otwórz pull request do `main`. Musi przejść „CI gotowe”.
 
 Commity w stylu [Conventional Commits](https://www.conventionalcommits.org/pl/v1.0.0/): `feat: nowe skrzydła`, `fix: ...`, `docs: ...`, `ci: ...`.
 

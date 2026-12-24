@@ -2,11 +2,11 @@
 
 ## Zgłaszanie luk
 
-Zgłoś lukę **prywatnie**: [Security → Report a vulnerability](https://github.com/krusejdzik/krs-visuals/security/advisories/new). Nie zakładaj publicznego zgłoszenia. Napisz, której wersji dotyczy i jak ją odtworzyć. Poprawka trafia do najnowszego wydania; starsze wersje nie są naprawiane.
+Zgłoś lukę **prywatnie**: [Security → Report a vulnerability](https://github.com/DEPLOY-HOUSE/krs-visuals/security/advisories/new). Nie zakładaj publicznego zgłoszenia. Napisz, której wersji dotyczy i jak ją odtworzyć. Poprawka trafia do najnowszego wydania; starsze wersje nie są naprawiane.
 
 ## Skąd pobierać
 
-Tylko z [wydań tego repozytorium](https://github.com/krusejdzik/krs-visuals/releases) i z [krusejd.pl](https://krusejd.pl), która odsyła do tych samych plików. Plik z innego miejsca może być podmieniony.
+Tylko z [wydań tego repozytorium](https://github.com/DEPLOY-HOUSE/krs-visuals/releases) i z [krusejd.pl](https://krusejd.pl), która odsyła do tych samych plików. Plik z innego miejsca może być podmieniony.
 
 Każde wydanie buduje GitHub Actions z kodu, który tu widzisz. Możesz to sprawdzić:
 
@@ -16,7 +16,7 @@ sha256sum krs-visuals-1.0.0.jar                          # Linux, macOS
 Get-FileHash krs-visuals-1.0.0.jar                       # Windows PowerShell
 
 # podpisane poświadczenie: z którego commita i gdzie powstał plik
-gh attestation verify krs-visuals-1.0.0.jar --repo krusejdzik/krs-visuals
+gh attestation verify krs-visuals-1.0.0.jar --repo DEPLOY-HOUSE/krs-visuals
 ```
 
 ## Co mod robi poza rysowaniem

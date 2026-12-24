@@ -1,21 +1,18 @@
 # Wydanie: uruchamia je tag vX.Y.Z na gałęzi main publicznego repozytorium. Jak je przygotować: docs/wydawanie.md
+# Ręcznie (gdy wydanie nie powstało samo) tylko na samym tagu, nie na gałęzi: poświadczenie pochodzenia zapisuje
+# commit, na którym ruszył workflow, więc musi to być ten sam commit, z którego powstał plik.
 name: Wydanie
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Istniejący tag, np. v1.2.3 (gdy wydanie nie powstało samo)
-        type: string
-        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: wydanie
+  group: release-stable
   cancel-in-progress: false
 
 jobs:
@@ -34,8 +31,8 @@ jobs:
             echo '::error::Wydania powstają tylko w DEPLOY-HOUSE/krs-visuals. Tagów v* nie wypychaj do -dev.'
             exit 1
           fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo '::error::Ręcznie uruchamiaj na gałęzi main'
+          if [ "$GITHUB_REF_TYPE" != tag ] || [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo '::error::Uruchamiaj na tagu vX.Y.Z (w polu „Use workflow from” wybierz tag), nie na gałęzi'
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,14 +40,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: wersja
-        env:
-          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
         run: |
+          TAG=$GITHUB_REF_NAME
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo '::error::Tag ma mieć postać v1.2.3'
             exit 1
           fi
           sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG wskazuje na $sha, a workflow ruszył na $GITHUB_SHA"
+            exit 1
+          fi
           if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
             echo "::error::$TAG nie leży na main"
             exit 1
@@ -81,6 +81,8 @@ jobs:
       # oba do podpisanego poświadczenia pochodzenia, które obiecuje SECURITY.md
       id-token: write
       attestations: write
+    outputs:
+      latest: ${{ steps.pliki.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,13 +93,33 @@ jobs:
           name: jar
           path: jar
       - name: Pliki i sumy kontrolne
+        id: pliki
         env:
           VERSION: ${{ needs.kontrola.outputs.version }}
         run: |
+          set -o pipefail
+          # poprawka starszej wersji nie może cofnąć stałego linku, więc nie jest „latest” i nie ma pliku bez numeru
+          latest=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/||' | python3 scripts/wersja.py najnowsza "$VERSION")
+          echo "latest=$latest" | tee -a "$GITHUB_OUTPUT"
           mkdir dist
           cp "jar/krs-visuals-$VERSION.jar" dist/
-          cp "jar/krs-visuals-$VERSION.jar" dist/krs-visuals.jar
+          if [ "$latest" = true ]; then cp "jar/krs-visuals-$VERSION.jar" dist/krs-visuals.jar; fi
           cd dist && sha256sum -- *.jar > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # tuż przed podpisem jeszcze raz, z serwera: od kontroli tag mógł się zmienić
+      - name: Podpisujemy ten sam commit, który zbudowano
+        env:
+          TAG: ${{ needs.kontrola.outputs.tag }}
+          BUILT: ${{ needs.kontrola.outputs.sha }}
+        run: |
+          set -o pipefail
+          # tag z opisem ma drugi wiersz z ^{}: to jego commit
+          tagged=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | tail -n 1 | cut -f1)
+          for sha in "$tagged" "$BUILT" "$(git rev-parse HEAD)"; do
+            if [ "$sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Workflow ruszył na $GITHUB_SHA, a tag, budowa albo pliki są z commita $sha. Bez podpisu."
+              exit 1
+            fi
+          done
       - name: Podpisane poświadczenie pochodzenia
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -108,18 +130,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.kontrola.outputs.tag }}
           VERSION: ${{ needs.kontrola.outputs.version }}
+          LATEST: ${{ steps.pliki.outputs.latest }}
         run: |
-          set -o pipefail
-          # stopka ze skryptu podaje pierwotne repozytorium, a poświadczenie należy do tego
-          python3 scripts/wersja.py notatki "$VERSION" --stopka | sed "s|--repo [^ ]*|--repo $GH_REPO|" > notes.md
-          gh release create "$TAG" dist/* --verify-tag --title "KRS Visuals $VERSION" --notes-file notes.md --latest
+          python3 scripts/wersja.py notatki "$VERSION" --stopka > notes.md
+          gh release create "$TAG" dist/* --verify-tag --title "KRS Visuals $VERSION" --notes-file notes.md --latest="$LATEST"
 
-  # osobne zadanie: sekret nie spotyka się z prawem zapisu, a nieudaną wiadomość można powtórzyć bez nowego wydania
+  # osobne zadanie i środowisko: sekret nie spotyka się z prawem zapisu, a nieudaną wiadomość można powtórzyć bez nowego wydania
   discord:
     name: Discord
     needs: [kontrola, wydanie]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment: discord-release
     env:
       WEBHOOK_SET: ${{ secrets.DISCORD_RELEASE_WEBHOOK != '' }}
     steps:
@@ -136,8 +158,12 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
           TAG: ${{ needs.kontrola.outputs.tag }}
           VERSION: ${{ needs.kontrola.outputs.version }}
+          LATEST: ${{ needs.wydanie.outputs.latest }}
         run: |
           python3 scripts/wersja.py notatki "$VERSION" > opis.md
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          file="krs-visuals-$VERSION.jar"
+          link="$page/download/$TAG/$file"
+          if [ "$LATEST" = true ]; then file=krs-visuals.jar; link="$page/latest/download/$file"; fi
           python3 scripts/discord.py --tytul "KRS Visuals $VERSION" --opis opis.md --strona "$page/tag/$TAG" \
-            --link "Pobierz krs-visuals.jar=$page/latest/download/krs-visuals.jar"
+            --link "Pobierz $file=$link"

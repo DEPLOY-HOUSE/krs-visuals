@@ -12,15 +12,15 @@ Wydanie jest publiczne i traktujemy je jak nieodwracalne: tagu `v*` nie przesuwa
 1. **Numer.** Przejrzyj „Nieopublikowane” w `CHANGELOG.md` i `git log stable/main..origin/nightly`. Same poprawki: Z. Nowości: Y. Zepsute stare ustawienia albo nowa wersja gry: X. Powiedz autorowi, jaki numer i dlaczego.
 2. **Co stanie się publiczne.** Cała ta historia i `git diff stable/main origin/nightly` trafią do publicznego repozytorium. Sprawdź, czy nie ma tam kluczy, prywatnych danych i cudzych grafik. Znalazłeś: zatrzymaj się i powiedz autorowi.
 3. **Lista zmian** ma być pełna i zrozumiała dla gracza; staje się opisem wydania.
-4. **Przygotowanie**: gałąź `release/X.Y.Z` z `origin/nightly`, `python3 scripts/wersja.py podnies X.Y.Z`, poprawienie dwóch odnośników na dole `CHANGELOG.md`, `./gradlew build`, przejrzenie efektów w grze. Pull request do `main` w `DEPLOY-HOUSE/krs-visuals`, łączony zwykłym merge.
+4. **Przygotowanie**: gałąź `release/X.Y.Z` z `origin/nightly`, `python3 scripts/wersja.py podnies X.Y.Z`, `./gradlew build`, przejrzenie efektów w grze. Pull request do `main` w `DEPLOY-HOUSE/krs-visuals`, łączony zwykłym merge.
 5. **Tag** po połączeniu i zielonym „CI gotowe” na `main`: `python3 scripts/wersja.py sprawdz vX.Y.Z`, potem tag z opisem i `git push stable refs/tags/vX.Y.Z`.
-6. **Dopilnuj**: `gh run list -R DEPLOY-HOUSE/krs-visuals --workflow release.yml`, `gh run watch <id> -R DEPLOY-HOUSE/krs-visuals --exit-status`.
+6. **Dopilnuj**: `gh run list -R DEPLOY-HOUSE/krs-visuals --workflow release.yml`, `gh run watch <id> -R DEPLOY-HOUSE/krs-visuals --exit-status`. Wydanie nie ruszyło: `gh workflow run release.yml -R DEPLOY-HOUSE/krs-visuals --ref vX.Y.Z`, zawsze na tagu, nigdy na `main`. Kolejny tag wypchnij dopiero po końcu poprzedniego wydania.
 7. **Sprawdź to, co dostanie gracz**, na plikach pobranych do pustego folderu:
    - `gh release download vX.Y.Z -R DEPLOY-HOUSE/krs-visuals` i `sha256sum -c SHA256SUMS.txt` (macOS: `shasum -a 256 -c SHA256SUMS.txt`),
    - `gh attestation verify krs-visuals-X.Y.Z.jar --repo DEPLOY-HOUSE/krs-visuals`,
-   - stały link `https://github.com/DEPLOY-HOUSE/krs-visuals/releases/latest/download/krs-visuals.jar` oddaje ten sam plik (ta sama suma),
+   - stały link `https://github.com/DEPLOY-HOUSE/krs-visuals/releases/latest/download/krs-visuals.jar` oddaje ten sam plik (ta sama suma). Przy poprawce starszej wersji ma zostać na wyższej,
    - gra startuje z pobranym plikiem.
-8. **Discord**: gdy ustawiony jest sekret `DISCORD_RELEASE_WEBHOOK`, wiadomość wysyła się sama; sprawdź, czy przyszła. Gdy go nie ma, podaj autorowi gotowy tekst ze stałym linkiem. Nie wypisuj adresu webhooka: to hasło.
+8. **Discord**: gdy w środowisku `discord-release` jest sekret `DISCORD_RELEASE_WEBHOOK`, wiadomość wysyła się sama; sprawdź, czy przyszła. Gdy go nie ma, podaj autorowi gotowy tekst ze stałym linkiem. Nie wypisuj adresu webhooka: to hasło.
 9. **Przenieś `main` do `nightly`** pull requestem w `-dev`, łączonym zwykłym merge.
 10. Podaj autorowi link do wydania i to, co sprawdziłeś.
 

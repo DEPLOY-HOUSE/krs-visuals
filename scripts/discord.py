@@ -6,16 +6,17 @@ discord.py --tytul "KRS Visuals 1.2.3" --strona URL --opis plik.md [--link "Pobi
 Adres webhooka tylko ze zmiennej DISCORD_WEBHOOK: działa jak hasło, więc nie trafia do argumentów ani komunikatów.
 """
 import argparse
+import http.client
 import json
 import os
 import pathlib
+import re
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 import uuid
 
-HOSTS = {'discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'}
+HOOK = re.compile(r'https://(discord\.com|discordapp\.com)/api(/v\d+)?/webhooks/\d+/[A-Za-z0-9._-]+', re.ASCII)
 FILE_LIMIT = 10 * 1024 * 1024
 TITLE_LIMIT = 256
 TEXT_LIMIT = 4096
@@ -26,12 +27,11 @@ class Wrong(Exception):
 
 
 def address(url):
-    """The webhook address, only when it really leads to Discord; wait=true makes Discord answer whether it was posted."""
-    u = urllib.parse.urlsplit(url.strip())
-    if u.scheme != 'https' or u.netloc not in HOSTS or not u.path.startswith('/api/'):
-        raise Wrong('DISCORD_WEBHOOK nie jest adresem webhooka Discorda')
-    query = [p for p in urllib.parse.parse_qsl(u.query) if p[0] != 'wait'] + [('wait', 'true')]
-    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, urllib.parse.urlencode(query), ''))
+    """The webhook address, only in the exact form Discord gives out; wait=true makes Discord answer whether it was posted."""
+    url = url.strip()
+    if not HOOK.fullmatch(url):
+        raise Wrong('DISCORD_WEBHOOK nie jest adresem webhooka Discorda (https://discord.com/api/webhooks/<numer>/<token>, bez dopisków)')
+    return url + '?wait=true'
 
 
 def shorten(text, limit):
@@ -62,17 +62,27 @@ def body(content, file=None):
         f'\r\n--{edge}--\r\n'.encode())), f'multipart/form-data; boundary={edge}'
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Discord never redirects a webhook, and following would carry the message somewhere else."""
+
+    def refuse(self, request, answer, code, reason, headers):
+        raise Wrong(f'Discord odpowiedział przekierowaniem (HTTP {int(code)}), wiadomość nie poszła')
+
+    http_error_301 = http_error_302 = http_error_303 = http_error_307 = http_error_308 = refuse
+
+
 def send(url, data, kind):
+    """Errors carry only the HTTP status: the answer of the server and exceptions of the library may repeat the secret address."""
     # Discord odrzuca domyślny User-Agent Pythona
     request = urllib.request.Request(url, data=data, method='POST', headers={
         'Content-Type': kind, 'User-Agent': 'DiscordBot (https://github.com/DEPLOY-HOUSE/krs-visuals, 1.0)'})
     try:
-        with urllib.request.urlopen(request, timeout=60) as answer:
+        with urllib.request.build_opener(NoRedirects).open(request, timeout=60) as answer:
             answer.read()
     except urllib.error.HTTPError as e:
-        raise Wrong(f'Discord odpowiedział {e.code}: {e.read(500).decode("utf8", "replace")}') from None
-    except OSError as e:
-        raise Wrong(f'Brak połączenia z Discordem ({type(e).__name__})') from None
+        raise Wrong(f'Discord odmówił (HTTP {int(e.code)})') from None
+    except (OSError, http.client.HTTPException):
+        raise Wrong('Brak poprawnej odpowiedzi Discorda (błąd sieci)') from None
 
 
 def link(text):

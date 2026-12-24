@@ -15,22 +15,25 @@ Pracują dwie osoby (Marcel i Kuba), każda na swoim komputerze i z dowolnym mod
 | `nightly` | `DEPLOY-HOUSE/krs-visuals-dev`, domyślna gałąź `nightly` | połączona praca z obu komputerów | tylko pull request i zielone „CI gotowe” |
 | `stable` | `DEPLOY-HOUSE/krs-visuals` (publiczne), domyślna gałąź `main` | sprawdzony kod i wydania | pull request z `nightly`, zielone CI, tag `vX.Y.Z` (skill `wydanie`) |
 
-Każdy merge do `nightly` buduje świeżą paczkę z linkiem i załącznikiem na Discordzie. `exp/` to próby: do `nightly` idą dopiero po planie i uporządkowaniu albo się je kasuje.
+Merge do `nightly` buduje świeżą paczkę pod tagiem `nightly-latest`, zawsze pod tym samym linkiem: `https://github.com/DEPLOY-HOUSE/krs-visuals-dev/releases/download/nightly-latest/krs-visuals-nightly.jar`. Gdy ustawiony jest sekret Discorda, idzie też wiadomość z załącznikiem.
+
+**Kilka merge'y pod rząd**: nie każdy dostanie własną paczkę. Trwająca budowa kończy się, w kolejce GitHub Actions czeka tylko najnowsza, a pośrednie mają stan „Cancelled”. To nie awaria: publikowana jest paczka z najnowszego commita na `nightly` i ona zawiera wszystkie wcześniejsze zmiany. Budowa starszego commita sama rezygnuje z publikacji.
+
+`exp/` to próby: do `nightly` idą dopiero po planie i uporządkowaniu albo się je kasuje.
 
 ## Pierwsze ustawienie komputera
 
 ```sh
-git clone --no-tags git@github.com:DEPLOY-HOUSE/krs-visuals-dev.git
+git clone git@github.com:DEPLOY-HOUSE/krs-visuals-dev.git
 cd krs-visuals-dev
-git remote add --no-tags stable git@github.com:DEPLOY-HOUSE/krs-visuals.git
-git config --add remote.stable.fetch 'refs/tags/v*:refs/tags/v*'
+git remote add stable git@github.com:DEPLOY-HOUSE/krs-visuals.git
 git fetch stable
 gh repo set-default DEPLOY-HOUSE/krs-visuals-dev
 ```
 
 `origin` to repozytorium prywatne, `stable` publiczne.
 
-**Pułapka:** w `-dev` istnieje i gałąź `nightly`, i tag `nightly` (wydanie testowe). Gdy tag trafi na komputer, sama nazwa `nightly` staje się dwuznaczna. Dlatego klonujemy z `--no-tags`, nie używamy `git fetch --tags` i zawsze piszemy `origin/nightly`. Jeśli tag już jest: `git tag -d nightly`.
+Tag `nightly-latest` przesuwa się przy każdej budowie, więc jego kopia na komputerze bywa stara. Stan wspólnej pracy to zawsze `origin/nightly`.
 
 ## Codziennie
 

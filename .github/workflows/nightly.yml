@@ -1,5 +1,5 @@
-# Wersja testowa po każdym merge do gałęzi nightly (krs-visuals-dev). Zastępuje poprzednią pod tagiem "nightly".
-# Publiczne repozytorium nie ma tej gałęzi, więc tam uruchamia się tylko ręcznie.
+# Wersja testowa z gałęzi nightly w krs-visuals-dev, zawsze w wydaniu pod tagiem "nightly-latest".
+# Gdzie indziej (inne repozytorium, inna gałąź) wszystkie zadania są pomijane, także przy ręcznym uruchomieniu.
 name: Nightly
 
 on:
@@ -10,27 +10,21 @@ on:
 permissions:
   contents: read
 
+# Czeka najwyżej jeden przebieg: nowszy merge zastępuje starszy, który jeszcze nie ruszył.
+# Gałąź w nazwie, żeby ręczna próba z innej gałęzi nie wyrzuciła z kolejki prawdziwego nightly.
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   plan:
     name: Numer wersji
+    if: github.repository == 'DEPLOY-HOUSE/krs-visuals-dev' && github.ref == 'refs/heads/nightly'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.wersja.outputs.version }}
     steps:
-      # ręcznie też tylko ze wspólnej gałęzi: próba z exp/ nie może podmienić wersji testerów
-      - name: Tylko domyślna gałąź
-        env:
-          BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != "refs/heads/$BRANCH" ]; then
-            echo "::error::Nightly uruchamiaj na gałęzi $BRANCH"
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -51,10 +45,13 @@ jobs:
   wydanie:
     name: Wersja testowa
     needs: [plan, budowa]
+    if: github.repository == 'DEPLOY-HOUSE/krs-visuals-dev' && github.ref == 'refs/heads/nightly'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.publikacja.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,31 +69,91 @@ jobs:
           cp "jar/krs-visuals-$VERSION.jar" dist/
           cp "jar/krs-visuals-$VERSION.jar" dist/krs-visuals-nightly.jar
           cd dist && sha256sum -- *.jar > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Podmiana wydania nightly
+      - name: Publikacja nightly-latest
+        id: publikacja
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: nightly-latest
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
+          set -o pipefail
           {
             echo '> [!WARNING]'
             echo '> To automatyczna wersja testowa. Może mieć błędy. Do zwykłej gry pobierz [ostatnie wydanie](https://github.com/DEPLOY-HOUSE/krs-visuals/releases).'
             echo
-            echo "Zbudowano z commita $GITHUB_SHA. Oba pliki \`.jar\` są takie same, wystarczy jeden."
+            echo "Zbudowano z commita $GITHUB_SHA. \`krs-visuals-$VERSION.jar\` i \`krs-visuals-nightly.jar\` to ten sam plik, wystarczy jeden. Paczka ze starszym numerem to poprzednia wersja, na wypadek kłopotów z nową."
             echo
             python3 scripts/wersja.py notatki nieopublikowane
           } > notes.md
-          # osobno wydanie i tag: po przerwanej podmianie mógł zostać sam tag, a on przykułby nowe wydanie do starego commita
-          if gh release view nightly > /dev/null 2>&1; then gh release delete nightly --yes; fi
-          if gh api "repos/$GH_REPO/git/ref/tags/nightly" > /dev/null 2>&1; then gh api -X DELETE "repos/$GH_REPO/git/refs/tags/nightly"; fi
-          gh release create nightly dist/* --target "$GITHUB_SHA" --title "Nightly $VERSION" --notes-file notes.md --prerelease --latest=false
 
-  # osobne zadanie: sekret nie spotyka się z prawem zapisu, a nieudaną wiadomość można powtórzyć bez nowego wydania
+          # starszy albo ponowiony przebieg nie może cofnąć stałego linku; checkout nie zostawia hasła, więc git pyta gh
+          head=$(git -c credential.helper= -c credential.helper='!gh auth git-credential' ls-remote origin refs/heads/nightly | cut -f1)
+          if [ -z "$head" ]; then
+            echo '::error::Nie udało się odczytać gałęzi nightly'
+            exit 1
+          fi
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::Na nightly jest już nowszy commit $head, ta paczka nie zostanie opublikowana"
+            echo 'published=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # --clobber usuwa stary plik tuż przed wysłaniem nowego, więc po błędzie od razu próbujemy ponownie
+          upload() {
+            local try
+            for try in 1 2 3; do
+              if gh release upload "$TAG" "$1" --clobber; then return 0; fi
+              echo "::warning::Nie udało się wysłać $1 (próba $try z 3)"
+              sleep $((try * 5))
+            done
+            return 1
+          }
+
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep -qxF "$TAG" <<< "$releases"; then
+            # najpierw paczka z numerem: gdy wysyłanie nie działa, stały link zostaje nietknięty
+            upload "dist/krs-visuals-$VERSION.jar"
+            upload dist/krs-visuals-nightly.jar
+            upload dist/SHA256SUMS.txt
+            # --draft=false: po przerwanym pierwszym przebiegu mógł zostać szkic, a szkic nie ma działających linków
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "Nightly $VERSION" --notes-file notes.md --prerelease --latest=false --draft=false
+            # samo --target nie przesuwa istniejącego tagu
+            if ! gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null; then
+              echo "::warning::Tag $TAG został na starszym commicie; paczka i opis są aktualne"
+            fi
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Nightly $VERSION" --notes-file notes.md --prerelease --latest=false
+          fi
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+
+      - name: Sprzątanie starych paczek
+        if: steps.publikacja.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: nightly-latest
+          CURRENT: krs-visuals-${{ needs.plan.outputs.version }}.jar
+        run: |
+          set -o pipefail
+          # zostaje bieżąca i jedna poprzednia; nieudane sprzątanie nie psuje gotowej publikacji
+          if ! old=$(gh release view "$TAG" --json assets --jq '.assets | map(select((.name | test("^krs-visuals-[0-9].*[.]jar$")) and .name != env.CURRENT)) | sort_by(.createdAt) | reverse | .[1:][].name'); then
+            echo '::warning::Nie udało się odczytać listy starych paczek'
+            exit 0
+          fi
+          while IFS= read -r name; do
+            if [ -z "$name" ]; then continue; fi
+            gh release delete-asset "$TAG" "$name" --yes < /dev/null || echo "::warning::Nie udało się usunąć $name"
+          done <<< "$old"
+
+  # osobne zadanie i środowisko: sekret nie spotyka się z prawem zapisu, a nieudaną wiadomość można powtórzyć bez nowego wydania
   discord:
     name: Discord
     needs: [plan, wydanie]
+    if: needs.wydanie.outputs.published == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment: discord-nightly
     env:
       WEBHOOK_SET: ${{ secrets.DISCORD_NIGHTLY_WEBHOOK != '' }}
     steps:
@@ -122,4 +179,4 @@ jobs:
           git log -1 --format='Ostatnia zmiana: %s' > opis.md
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
           python3 scripts/discord.py --tytul "KRS Visuals Nightly $VERSION" --opis opis.md --plik krs-visuals-nightly.jar \
-            --strona "$page/tag/nightly" --link "Strona wersji testowej=$page/tag/nightly"
+            --strona "$page/tag/nightly-latest" --link "Strona wersji testowej=$page/tag/nightly-latest"

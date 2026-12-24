@@ -58,12 +58,12 @@ Ten plik i skille obowiązują tak samo każdy model i każde narzędzie, na ka�
 - `util/Fonts.java` – Poppins font for all UI text (`Fonts.medium/semibold`), drawn as `Text`.
 
 ## Git and releases
-- Daily work: private `DEPLOY-HOUSE/krs-visuals-dev`, default branch `nightly`; short `feat/*`, `fix/*`, `exp/*` branches from a fresh `origin/nightly`, back through a pull request with a green "CI gotowe". Every merge to `nightly` builds the rolling pre-release `nightly`.
+- Daily work: private `DEPLOY-HOUSE/krs-visuals-dev`, default branch `nightly`; short `feat/*`, `fix/*`, `exp/*` branches from a fresh `origin/nightly`, back through a pull request with a green "CI gotowe". Every merge to `nightly` builds the rolling pre-release `nightly-latest`.
 - Releases: public `DEPLOY-HOUSE/krs-visuals`, default branch `main` (channel `stable`); `release/*` from `nightly`, `hotfix/*` from `main`, joined with a merge commit so both repositories share one history.
-- Never push straight to `main` or `nightly`, never `--force`. Conventional Commits. In `-dev` a branch and a tag are both named `nightly`: write `origin/nightly` and do not fetch tags from there.
+- Never push straight to `main` or `nightly`, never `--force`. Conventional Commits. Start from `origin/nightly`, not from a local copy. The tag `nightly-latest` in `-dev` moves with every build; `v*` tags never move.
 - Every visible change gets a line in `CHANGELOG.md` under "Nieopublikowane", in Polish, for players.
 - The version is only in `gradle.properties` (`mod_version`), raised by `scripts/wersja.py podnies X.Y.Z`. A tag `vX.Y.Z` on `main` of the public repository makes the release. Publish a release only when the author asks for it.
-- People read `docs/wydawanie.md`, `docs/decyzje/`, `docs/api.md`, `CONTRIBUTING.md`. `README.md`, `CONTRIBUTING.md`, `SECURITY.md` and `docs/api.md` still carry branch names and links of the original repository; for branches and releases this file and the skills win.
+- People read `docs/wydawanie.md`, `docs/decyzje/`, `docs/api.md`, `CONTRIBUTING.md`. `CONTRIBUTING.md` is for people from outside, who see only the public repository; for the two of us this file and the skills win.
 - Workflows: actions pinned to a full commit SHA with the version in a comment, `permissions` as small as possible, values from outside only through `env`.
 - `src/test` checks the promises made to players (`PromisesTest`): hosts, no packets, one helper process. Update `SECURITY.md` first when one has to change; never weaken the test to get a green build.
 - Everything committed is public, also in `-dev`, because its history goes out with the next release: no personal paths, e-mails, keys, real lyrics, other people's pictures or logos. Notes for one computer go to `CLAUDE.local.md` (ignored by git).

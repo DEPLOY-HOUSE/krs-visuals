@@ -6,7 +6,7 @@ Kod jest jeden, repozytoria są dwa. Dlaczego: [decyzja 001](decyzje/001-archite
 
 | Gdzie | Gałąź | Do czego |
 |---|---|---|
-| `DEPLOY-HOUSE/krs-visuals-dev` (prywatne, `origin`) | `nightly`, domyślna | wspólna bieżąca praca; każdy merge buduje wersję testową |
+| `DEPLOY-HOUSE/krs-visuals-dev` (prywatne, `origin`) | `nightly`, domyślna | wspólna bieżąca praca; merge buduje wersję testową |
 | | `feat/temat`, `fix/temat`, `exp/temat` | jedna zmiana; z `nightly`, przez pull request do `nightly` |
 | `DEPLOY-HOUSE/krs-visuals` (publiczne, `stable`) | `main`, domyślna | tylko to, co wydane albo zaraz wydawane; stąd powstają wydania |
 | | `release/X.Y.Z` | przygotowanie wydania; z `nightly` do `main` |
@@ -20,9 +20,9 @@ Jak ustawić komputer z oboma repozytoriami (`origin` i `stable`): [praca zespo�
 |---|---|
 | Najnowsze wydanie, do przypięcia na Discordzie | `https://github.com/DEPLOY-HOUSE/krs-visuals/releases/latest/download/krs-visuals.jar` |
 | Strona wydań | `https://github.com/DEPLOY-HOUSE/krs-visuals/releases` |
-| Wersja testowa, tylko dla osób z dostępem do `-dev` | `https://github.com/DEPLOY-HOUSE/krs-visuals-dev/releases/download/nightly/krs-visuals-nightly.jar` |
+| Wersja testowa, tylko dla osób z dostępem do `-dev` | `https://github.com/DEPLOY-HOUSE/krs-visuals-dev/releases/download/nightly-latest/krs-visuals-nightly.jar` |
 
-Pierwszy link zaczyna działać po pierwszym wydaniu i zawsze prowadzi do najnowszego. `krs-visuals.jar` to ten sam plik co `krs-visuals-X.Y.Z.jar`, tylko pod stałą nazwą. Do folderu `mods` wrzuca się jeden z nich, nie oba.
+Pierwszy link zaczyna działać po pierwszym wydaniu i zawsze prowadzi do najwyższej wydanej wersji. `krs-visuals.jar` to ten sam plik co `krs-visuals-X.Y.Z.jar`, tylko pod stałą nazwą. Do folderu `mods` wrzuca się jeden z nich, nie oba.
 
 ## Numer wersji
 
@@ -51,7 +51,7 @@ python3 scripts/wersja.py podnies 1.1.0     # numer + dział w CHANGELOG.md
 ./gradlew build
 ```
 
-Skrypt wpisuje na dole `CHANGELOG.md` dwa odnośniki z adresem pierwotnego repozytorium i gałęzią `develop`. Popraw je ręcznie na `https://github.com/DEPLOY-HOUSE/krs-visuals/...` i `main`. Potem:
+Skrypt sam uzupełnia też odnośniki na dole `CHANGELOG.md`. Potem:
 
 ```sh
 git commit -am "chore(release): 1.1.0"
@@ -71,13 +71,21 @@ git push stable refs/tags/v1.1.0
 
 Tag uruchamia [Wydanie](../.github/workflows/release.yml):
 
-1. sprawdza, czy to publiczne repozytorium, czy tag leży na `main` i zgadza się z numerem oraz listą zmian,
+1. sprawdza, czy to publiczne repozytorium, czy tag leży na `main`, wskazuje na commit, na którym ruszył workflow, i zgadza się z numerem oraz listą zmian,
 2. buduje od zera, puszcza testy i start z grą,
-3. liczy sumy SHA-256 i podpisuje poświadczenie pochodzenia,
-4. tworzy wydanie z opisem z `CHANGELOG.md` i plikami `krs-visuals-X.Y.Z.jar`, `krs-visuals.jar`, `SHA256SUMS.txt`,
+3. liczy sumy SHA-256, jeszcze raz porównuje commit tagu i podpisuje poświadczenie pochodzenia,
+4. tworzy wydanie z opisem z `CHANGELOG.md` i plikami `krs-visuals-X.Y.Z.jar`, `krs-visuals.jar`, `SHA256SUMS.txt`; jako „Latest” oznacza je tylko wtedy, gdy żaden tag `vX.Y.Z` nie jest wyższy,
 5. wysyła wiadomość na Discorda, jeśli ustawiono sekret.
 
-Gdy tag już jest, a wydanie nie powstało, można je uruchomić ręcznie: Actions → Wydanie → Run workflow na `main`, z nazwą tagu. Kontrole są te same.
+Gdy tag już jest, a wydanie nie powstało, uruchom je ręcznie **na tagu**: Actions → Wydanie → Run workflow, w polu „Use workflow from” zakładka Tags i `v1.1.0`, albo:
+
+```sh
+gh workflow run release.yml -R DEPLOY-HOUSE/krs-visuals --ref v1.1.0
+```
+
+Na gałęzi, także na `main`, workflow odmówi. Poświadczenie zapisuje commit, na którym ruszył workflow, więc tylko uruchomienie na tagu potwierdza prawdziwe pochodzenie pliku. Pozostałe kontrole są te same.
+
+Wydawaj po jednej wersji naraz. Wydania ustawiają się w kolejce, ale GitHub trzyma w niej tylko jedno czekające: trzeci tag wypchnięty w trakcie pierwszego wydania anuluje drugie. Takie anulowane wydanie uruchom ręcznie, jak wyżej.
 
 Pobierz pliki do pustego folderu i sprawdź je tak, jak zrobi to gracz:
 
@@ -101,36 +109,59 @@ gh pr create -R DEPLOY-HOUSE/krs-visuals-dev --base nightly --head chore/po-1.1.
 
 - **Budowa się nie powiodła**: wydanie nie powstało. Tagów `v*` nie przesuwamy ani nie usuwamy, więc popraw kod i wydaj kolejny numer `Z`. Awarię samego GitHuba załatwia „Re-run failed jobs”.
 - **Wydana wersja ma poważny błąd**: `hotfix/X.Y.Z` od `stable/main`, nowy numer. Nie podmieniaj pliku w starym wydaniu: suma i poświadczenie przestałyby się zgadzać.
+- **Poprawka starszej wersji, gdy jest już wyższa** (np. `1.0.1` po `1.1.0`): takie wydanie nie dostaje oznaczenia „Latest” ani pliku `krs-visuals.jar`, więc stały link dalej prowadzi do `1.1.0`. Discord dostaje link do pliku z numerem.
 - **Nie przyszła wiadomość na Discorda**: wydanie i tak istnieje. Popraw sekret i uruchom ponownie tylko zadanie „Discord”.
 
 ## Nightly
 
-[Nightly](../.github/workflows/nightly.yml) buduje się po każdym merge do `nightly` w `krs-visuals-dev`. Można go też uruchomić ręcznie: Actions → Nightly → Run workflow na domyślnej gałęzi. W publicznym repozytorium nie ma gałęzi `nightly`, więc sam się tam nie uruchamia.
+[Nightly](../.github/workflows/nightly.yml) buduje się po merge do `nightly` w `krs-visuals-dev`. Można go też uruchomić ręcznie: Actions → Nightly → Run workflow na gałęzi `nightly`. Na innej gałęzi i w każdym innym repozytorium, także publicznym, wszystkie jego zadania są pomijane.
 
-Wynik leży zawsze pod tagiem `nightly` i zastępuje poprzedni: `krs-visuals-<numer>.jar`, ten sam plik jako `krs-visuals-nightly.jar` i `SHA256SUMS.txt`. Numer, np. `1.1.1-nightly.20270115+ab12cd3`, jest wyższy od ostatniego wydania i niższy od następnego.
+Wynik leży zawsze w wydaniu pod tagiem `nightly-latest`: `krs-visuals-<numer>.jar`, ten sam plik jako `krs-visuals-nightly.jar` i `SHA256SUMS.txt`. Wydania nie kasujemy przy podmianie. Najpierw dochodzi nowa paczka z numerem, potem zmienia się plik pod stałą nazwą, a na końcu znikają stare paczki. Jedna poprzednia zostaje na wypadek kłopotów z nową.
+
+Sama podmiana `krs-visuals-nightly.jar` trwa chwilę, bo GitHub nie pozwala nadpisać pliku: stary znika tuż przed wysłaniem nowego. Gdy wysyłanie zawiedzie, workflow próbuje trzy razy. Jeśli i to nie pomoże, przebieg jest czerwony, a paczki z numerami dalej można pobrać ze strony wydania; użyj „Re-run failed jobs”.
+
+**Kilka merge'y pod rząd.** Trwająca budowa kończy się, a w kolejce GitHub Actions czeka tylko jedna: każdy następny merge zastępuje czekającą, która dostaje stan „Cancelled”. Tuż przed publikacją workflow porównuje swój commit z gałęzią `nightly` i jeśli jest tam już nowszy, niczego nie publikuje. Dlatego pod stałym linkiem kończy paczka z najnowszego commita na `nightly`, a ponowienie starego przebiegu jej nie cofnie.
+
+Numer, np. `1.1.1-nightly.20270115+ab12cd3`, jest wyższy od ostatniego wydania i niższy od następnego.
 
 ## Discord
 
 Bez sekretu powiadomienie jest pomijane, reszta działa tak samo.
 
-| Sekret | Repozytorium | Co wysyła |
-|---|---|---|
-| `DISCORD_NIGHTLY_WEBHOOK` | `DEPLOY-HOUSE/krs-visuals-dev` | wersja, ostatnia zmiana, link i plik `krs-visuals-nightly.jar` w załączniku |
-| `DISCORD_RELEASE_WEBHOOK` | `DEPLOY-HOUSE/krs-visuals` | opis wydania i link do pobrania `krs-visuals.jar` |
+| Sekret | Repozytorium | Środowisko | Co wysyła |
+|---|---|---|---|
+| `DISCORD_RELEASE_WEBHOOK` | `DEPLOY-HOUSE/krs-visuals` | `discord-release` | opis wydania i link do pobrania `krs-visuals.jar` |
+| `DISCORD_NIGHTLY_WEBHOOK` | `DEPLOY-HOUSE/krs-visuals-dev` | `discord-nightly` | wersja, ostatnia zmiana, link i plik `krs-visuals-nightly.jar` w załączniku |
 
-1. Discord: ustawienia kanału → Integracje → Webhooki → Nowy webhook → Kopiuj adres URL. Dla nightly wybierz kanał, który widzą tylko testerzy: załącznik pobierze każdy, kto widzi kanał.
-2. Zapisz go jako sekret. Polecenie zapyta o wartość, więc adres nie zostanie w historii terminala:
+Adres webhooka: Discord, ustawienia kanału → Integracje → Webhooki → Nowy webhook → Kopiuj adres URL. Ma mieć dokładnie postać `https://discord.com/api/webhooks/<numer>/<token>`, bez dopisków na końcu; inny skrypt odrzuci. Działa jak hasło: kto go zna, może pisać na kanale. Gdy wycieknie, usuń webhook na Discordzie i zrób nowy.
+
+### Wydania: `discord-release`
+
+W publicznym repozytorium środowiska i ich reguły działają na darmowym planie. Najpierw środowisko i reguła, dopiero potem sekret:
+
+1. `DEPLOY-HOUSE/krs-visuals` → Settings → Environments → New environment → `discord-release`.
+2. Deployment branches and tags → Selected branches and tags → Add rule → typ **Tag**, wzór `v*`. Innych reguł nie dodawaj: wtedy żadna gałąź nie dostanie sekretu.
+3. Sekret zapisz w tym środowisku. Polecenie zapyta o wartość, więc adres nie zostanie w historii terminala:
 
 ```sh
-gh secret set DISCORD_NIGHTLY_WEBHOOK -R DEPLOY-HOUSE/krs-visuals-dev
-gh secret set DISCORD_RELEASE_WEBHOOK -R DEPLOY-HOUSE/krs-visuals
+gh secret set DISCORD_RELEASE_WEBHOOK -R DEPLOY-HOUSE/krs-visuals --env discord-release
 ```
 
-Adres webhooka działa jak hasło: kto go zna, może pisać na kanale. Gdy wycieknie, usuń webhook na Discordzie i zrób nowy. Plik większy niż 10 MB nie zmieści się w załączniku i wtedy idzie sam link.
+Nie zapisuj go jako zwykłego sekretu repozytorium ani organizacji (bez `--env`): taki widzi workflow z każdej gałęzi i reguła `v*` go nie chroni.
+
+### Nightly: `discord-nightly`
+
+**Na darmowym planie zostaw `DISCORD_NIGHTLY_WEBHOOK` nieustawiony.** Organizacja jest dziś na darmowym planie, a w prywatnym repozytorium GitHub nie udostępnia wtedy ani sekretów środowisk, ani reguł ich ochrony. Zostaje zwykły sekret repozytorium, a jego odczyta workflow z każdej gałęzi roboczej w `-dev`, czyli każdy, kto może tam zrobić push. Bez sekretu paczka i tak powstaje, brakuje tylko wiadomości.
+
+- **Plan Team lub wyższy**: utwórz środowisko `discord-nightly` z regułą typu **Branch** i wzorem `nightly`, potem `gh secret set DISCORD_NIGHTLY_WEBHOOK -R DEPLOY-HOUSE/krs-visuals-dev --env discord-nightly`.
+- **Darmowy plan, gdy świadomie godzicie się na to ryzyko**: `gh secret set DISCORD_NIGHTLY_WEBHOOK -R DEPLOY-HOUSE/krs-visuals-dev`.
+
+Wybierz kanał, który widzą tylko testerzy: załącznik pobierze każdy, kto widzi kanał. Plik większy niż 10 MB nie zmieści się w załączniku i wtedy idzie sam link.
 
 ## Ustawienia GitHuba, raz
 
 - **Publiczne repozytorium, gałąź `main`**: wymagany pull request i sprawdzenie „CI gotowe”, zakaz `force push` i usuwania.
 - **Publiczne repozytorium, tagi `v*`**: reguła zakazująca zmiany i usuwania.
-- **Środowisko `wydanie`** (Settings → Environments) powstaje przy pierwszym wydaniu. Można dodać w nim osobę, która zatwierdza publikację.
+- **Środowisko `wydanie`** (Settings → Environments, publiczne repozytorium) powstaje przy pierwszym wydaniu. Można dodać w nim osobę, która zatwierdza publikację, i regułę tagów `v*`.
+- **Środowiska `discord-release` i `discord-nightly`**: [Discord](#discord). Utwórz je przed zapisaniem sekretów. Środowisko, które powstało samo przy pierwszym uruchomieniu, nie ma żadnych reguł.
 - **`-dev`, gałąź `nightly`**: to samo co na `main`, jeśli plan organizacji na to pozwala.

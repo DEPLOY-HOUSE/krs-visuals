@@ -13,8 +13,8 @@ LOG = '''# Lista zmian
 
 - Początek
 
-[Nieopublikowane]: https://github.com/krusejdzik/krs-visuals/compare/v1.0.0...develop
-[1.0.0]: https://github.com/krusejdzik/krs-visuals/releases/tag/v1.0.0
+[Nieopublikowane]: https://github.com/DEPLOY-HOUSE/krs-visuals/compare/v1.0.0...main
+[1.0.0]: https://github.com/DEPLOY-HOUSE/krs-visuals/releases/tag/v1.0.0
 '''
 
 
@@ -39,12 +39,13 @@ class Wersja(unittest.TestCase):
         self.assertEqual(wersja.section(log, '1.1.0'), '### Dodane\n- Śnieg')
         self.assertEqual(wersja.section(log, 'Nieopublikowane'), '')
         self.assertEqual(wersja.section(log, '1.0.0'), '- Początek')
-        self.assertIn('[1.1.0]: https://github.com/krusejdzik/krs-visuals/compare/v1.0.0...v1.1.0', log)
+        self.assertIn('[1.1.0]: https://github.com/DEPLOY-HOUSE/krs-visuals/compare/v1.0.0...v1.1.0', log)
+        self.assertIn('[Nieopublikowane]: https://github.com/DEPLOY-HOUSE/krs-visuals/compare/v1.1.0...main\n', log)
 
     def test_pierwsze_wydanie_ma_numer_z_pliku(self):
         first = LOG.split('## [1.0.0]')[0] + '[Nieopublikowane]: x\n'
         _, log = wersja.raised('mod_version=1.0.0\n', first, '1.0.0', '2026-02-02')
-        self.assertIn('[1.0.0]: https://github.com/krusejdzik/krs-visuals/releases/tag/v1.0.0', log)
+        self.assertIn('[1.0.0]: https://github.com/DEPLOY-HOUSE/krs-visuals/releases/tag/v1.0.0', log)
 
     def test_nie_mozna_sie_cofnac_ani_wydac_pustej(self):
         for bad in ('1.0.0', '0.9.9'):
@@ -58,8 +59,28 @@ class Wersja(unittest.TestCase):
         self.assertEqual(wersja.nightly('1.0.0', False, '20260101', 'abcdef123'), '1.0.0-nightly.20260101+abcdef1')
         self.assertEqual(wersja.nightly('1.0.0', True, '20260101', 'abcdef123'), '1.0.1-nightly.20260101+abcdef1')
 
+    def test_najnowsza_wedlug_liczb_a_nie_alfabetu(self):
+        tags = ['v1.9.0', 'v1.10.0', 'v1.2.9', 'v2.0.0-beta.1', 'v9', 'nightly-latest', 'v03.0.0']
+        self.assertTrue(wersja.newest('1.10.0', tags))
+        self.assertFalse(wersja.newest('1.9.0', tags))
+        self.assertFalse(wersja.newest('1.2.9', tags))
+        self.assertTrue(wersja.newest('1.0.0', ['v1.0.0']))
+        for incomplete in ([], ['v1.0.0']):
+            with self.assertRaises(wersja.Wrong):
+                wersja.newest('1.10.0', incomplete)
+
+    def test_stopka_wskazuje_repozytorium_wydan(self):
+        self.assertIn('--repo DEPLOY-HOUSE/krs-visuals\n', wersja.footer('1.0.0', self.P))
+
+    def test_api_bierze_najnowsza_paczke_z_numerem(self):
+        r = release('nightly-latest', 'krs-visuals-nightly.jar', True)
+        r['assets'][1]['created_at'] = '2026-01-03T00:00:00Z'
+        for name, day in (('krs-visuals-1.0.1-nightly.20260101+a.jar', '01'), ('krs-visuals-1.0.1-nightly.20260102+b.jar', '02')):
+            r['assets'].append({'name': name, 'size': 7, 'browser_download_url': 'https://x/' + name, 'created_at': f'2026-01-{day}T00:00:00Z'})
+        self.assertEqual(wersja.api([[r]], self.P)['nightly.json']['release']['version'], '1.0.1-nightly.20260102+b')
+
     def test_api(self):
-        a = wersja.api([[release('v1.2.0', 'krs-visuals-1.2.0.jar'), release('nightly', 'krs-visuals-1.10.1-nightly.1+a.jar', True)],
+        a = wersja.api([[release('v1.2.0', 'krs-visuals-1.2.0.jar'), release('nightly-latest', 'krs-visuals-1.10.1-nightly.1+a.jar', True)],
                         [release('v1.10.0', 'krs-visuals-1.10.0.jar'), release('v2.0.0', 'krs-visuals-2.0.0.jar', draft=True)]], self.P)
         self.assertEqual(a['latest.json']['release']['version'], '1.10.0')
         self.assertEqual(a['latest.json']['release']['sha256'], 'ab')

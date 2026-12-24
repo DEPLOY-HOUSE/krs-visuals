@@ -15,6 +15,6 @@ Codzienna praca toczy się w prywatnym `DEPLOY-HOUSE/krs-visuals-dev` (`origin`)
 6. Commit w stylu Conventional Commits: `feat:`, `fix:`, `perf:`, `docs:`, `test:`, `ci:`, `build:`, `refactor:`, `chore:`.
 7. Dociągnij `nightly` (`praca-zespolowa`, „Nadążanie za nightly”), potem `git push -u origin HEAD` i `gh pr create -R DEPLOY-HOUSE/krs-visuals-dev --base nightly --fill`. Sprawdź `gh pr checks --watch`.
 8. Po zielonym „CI gotowe”: `gh pr merge --squash --delete-branch`, o ile autor na to pozwolił. Wyjątek: przeniesienie `main` do `nightly` po wydaniu łączymy przez `--merge`.
-9. Merge uruchamia Nightly. Sprawdź `gh run list -R DEPLOY-HOUSE/krs-visuals-dev --workflow nightly.yml`, a paczkę obejrzyj w grze.
+9. Merge uruchamia Nightly. Sprawdź `gh run list -R DEPLOY-HOUSE/krs-visuals-dev --workflow nightly.yml`, a paczkę obejrzyj w grze: `gh release download nightly-latest -R DEPLOY-HOUSE/krs-visuals-dev -p krs-visuals-nightly.jar`. Przebieg „Cancelled” przy kilku merge'ach naraz jest w porządku, gdy nowszy się udał.
 
 Nie zapisuj wprost na `main` ani `nightly`. Nie używaj `--force`. Nie omijaj zasad gałęzi ani czerwonego CI. Wydanie to osobny skill: `wydanie`.

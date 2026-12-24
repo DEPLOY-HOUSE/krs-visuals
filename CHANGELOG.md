@@ -14,4 +14,4 @@ Pierwsze publiczne wydanie.
 - **Ekran:** celowniki, kompas, stan zbroi, mikstury, klawisze, przybliżenie i animacje uderzenia.
 - **Menu gry:** nowy ekran startowy, lista serwerów, światy i opcje, panel z podglądem na postaci.
 
-[Nieopublikowane]: https://github.com/krusejdzik/krs-visuals/commits/develop
+[Nieopublikowane]: https://github.com/DEPLOY-HOUSE/krs-visuals/commits/main
