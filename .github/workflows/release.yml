@@ -1,0 +1,143 @@
+# Wydanie: uruchamia je tag vX.Y.Z na gałęzi main publicznego repozytorium. Jak je przygotować: docs/wydawanie.md
+name: Wydanie
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Istniejący tag, np. v1.2.3 (gdy wydanie nie powstało samo)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wydanie
+  cancel-in-progress: false
+
+jobs:
+  kontrola:
+    name: Tag, wersja i lista zmian
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.wersja.outputs.tag }}
+      sha: ${{ steps.wersja.outputs.sha }}
+      version: ${{ steps.wersja.outputs.version }}
+    steps:
+      - name: Tylko publiczne repozytorium
+        run: |
+          if [ "$GITHUB_REPOSITORY" != DEPLOY-HOUSE/krs-visuals ]; then
+            echo '::error::Wydania powstają tylko w DEPLOY-HOUSE/krs-visuals. Tagów v* nie wypychaj do -dev.'
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo '::error::Ręcznie uruchamiaj na gałęzi main'
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: wersja
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Tag ma mieć postać v1.2.3'
+            exit 1
+          fi
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if ! git merge-base --is-ancestor "$sha" refs/remotes/origin/main; then
+            echo "::error::$TAG nie leży na main"
+            exit 1
+          fi
+          git checkout -q --detach "$sha"
+          python3 scripts/wersja.py sprawdz "$TAG"
+          {
+            echo "tag=$TAG"
+            echo "sha=$sha"
+            echo "version=${TAG#v}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  budowa:
+    name: Budowa
+    needs: kontrola
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.kontrola.outputs.sha }}
+
+  wydanie:
+    name: Publikacja
+    needs: [kontrola, budowa]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: wydanie
+    permissions:
+      contents: write
+      # oba do podpisanego poświadczenia pochodzenia, które obiecuje SECURITY.md
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.kontrola.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+          path: jar
+      - name: Pliki i sumy kontrolne
+        env:
+          VERSION: ${{ needs.kontrola.outputs.version }}
+        run: |
+          mkdir dist
+          cp "jar/krs-visuals-$VERSION.jar" dist/
+          cp "jar/krs-visuals-$VERSION.jar" dist/krs-visuals.jar
+          cd dist && sha256sum -- *.jar > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Podpisane poświadczenie pochodzenia
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.jar
+      - name: Wydanie na GitHubie
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.kontrola.outputs.tag }}
+          VERSION: ${{ needs.kontrola.outputs.version }}
+        run: |
+          set -o pipefail
+          # stopka ze skryptu podaje pierwotne repozytorium, a poświadczenie należy do tego
+          python3 scripts/wersja.py notatki "$VERSION" --stopka | sed "s|--repo [^ ]*|--repo $GH_REPO|" > notes.md
+          gh release create "$TAG" dist/* --verify-tag --title "KRS Visuals $VERSION" --notes-file notes.md --latest
+
+  # osobne zadanie: sekret nie spotyka się z prawem zapisu, a nieudaną wiadomość można powtórzyć bez nowego wydania
+  discord:
+    name: Discord
+    needs: [kontrola, wydanie]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      WEBHOOK_SET: ${{ secrets.DISCORD_RELEASE_WEBHOOK != '' }}
+    steps:
+      - if: env.WEBHOOK_SET != 'true'
+        run: echo '::notice::Brak sekretu DISCORD_RELEASE_WEBHOOK, bez wiadomości na Discorda'
+      - if: env.WEBHOOK_SET == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.kontrola.outputs.sha }}
+          persist-credentials: false
+      - name: Wiadomość z linkiem
+        if: env.WEBHOOK_SET == 'true'
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          TAG: ${{ needs.kontrola.outputs.tag }}
+          VERSION: ${{ needs.kontrola.outputs.version }}
+        run: |
+          python3 scripts/wersja.py notatki "$VERSION" > opis.md
+          page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          python3 scripts/discord.py --tytul "KRS Visuals $VERSION" --opis opis.md --strona "$page/tag/$TAG" \
+            --link "Pobierz krs-visuals.jar=$page/latest/download/krs-visuals.jar"

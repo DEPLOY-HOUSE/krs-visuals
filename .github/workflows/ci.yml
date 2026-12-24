@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main, nightly]
+  pull_request:
+    branches: [main, nightly]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budowa:
+    name: Budowa
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ github.sha }}
+
+  # jedno sprawdzenie, którego wymagają zasady gałęzi
+  gotowe:
+    name: CI gotowe
+    if: always()
+    needs: budowa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          RESULT: ${{ needs.budowa.result }}
+        run: test "$RESULT" = success
